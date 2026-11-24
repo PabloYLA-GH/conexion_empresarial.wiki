@@ -24,13 +24,13 @@ Esta Wiki es el punto central de referencia para desarrolladores, diseñadores y
 
 ### 1. Base de Datos y Modelo de Dominio (ERD)
 Documentación modular del esquema Entidad-Relación dividida por *Bounded Contexts*:
-* **[[DB-Arquitectura-General|Arquitectura General y Convenciones de Base de Datos]]** *(Punto de partida recomendado: convenciones y ERD de alto nivel)*
+* **[[DB-Arquitectura-General]]** *(Punto de partida recomendado: convenciones y ERD de alto nivel)*
 * **Dominios:**
-  * [[DB-Dominio-Usuarios-y-Autenticacion|Usuarios y Autenticación]] — Cuentas, flujo de aprobación, sesiones y Passkeys.
-  * [[DB-Dominio-Catalogos-y-Geografia|Catálogos y Geografía]] — Países, regiones, tipos de miembro y categorías jerárquicas.
-  * [[DB-Dominio-Perfiles-y-Directorio|Perfiles y Directorio]] — Perfiles, ubicaciones, contactos, ofertas y analítica de clics.
-  * [[DB-Dominio-Oportunidades|Oportunidades de Negocio]] — Publicación de oportunidades, moderación y postulaciones.
-  * [[DB-Dominio-Infraestructura|Infraestructura del Sistema]] — Caché, bloqueos y colas de trabajos de Laravel.
+  * **[[DB-Dominio-Usuarios-y-Autenticacion]]** — Cuentas, flujo de aprobación, sesiones y Passkeys.
+  * **[[DB-Dominio-Catalogos-y-Geografia]]** — Países, regiones, tipos de miembro y categorías jerárquicas.
+  * **[[DB-Dominio-Perfiles-y-Directorio]]** — Perfiles, ubicaciones, contactos, ofertas y analítica de clics.
+  * **[[DB-Dominio-Oportunidades]]** — Publicación de oportunidades, moderación y postulaciones.
+  * **[[DB-Dominio-Infraestructura]]** — Caché, bloqueos y colas de trabajos de Laravel.
 
 ---
 
