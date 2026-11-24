@@ -119,7 +119,7 @@ erDiagram
         timestamp created_at
     }
 
-    classDef external fill:#f4f4f4,stroke:#999,stroke-dasharray: 5 5
+    classDef external fill:#1e293b,color:#f8fafc,stroke:#64748b,stroke-dasharray: 5 5
     class users,member_types,categories,countries,regions external
 ```
 
