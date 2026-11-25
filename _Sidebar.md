@@ -12,3 +12,8 @@
   * [[3. Perfiles y Directorio|DB-Dominio-Perfiles-y-Directorio]]
   * [[4. Oportunidades de Negocio|DB-Dominio-Oportunidades]]
   * [[5. Infraestructura (Laravel)|DB-Dominio-Infraestructura]]
+
+---
+
+### Arquitectura (`ARQ`)
+* [[Enrutador File-Based y Layouts|ARQ-Enrutador-File-Based-y-Layouts]]

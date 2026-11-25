@@ -15,6 +15,7 @@ Esta Wiki es el punto central de referencia para desarrolladores, diseñadores y
 
 ### Stack Tecnológico Principal
 * **Backend:** Laravel (PHP)
+* **Frontend:** React 19 + TypeScript + Inertia.js v3 + Tailwind CSS v4
 * **Base de Datos:** PostgreSQL (con extensiones `unaccent` y `pg_trgm` para búsqueda avanzada e índices únicos parciales)
 * **Autenticación:** Laravel Fortify / Sesiones + 2FA (TOTP) + WebAuthn (`passkeys`)
 
@@ -34,7 +35,12 @@ Documentación modular del esquema Entidad-Relación dividida por *Bounded Conte
 
 ---
 
-### 2. Próximas Secciones del Proyecto *(En construcción)*
+### 2. Arquitectura y Frontend (`ARQ-*`)
+* **[[ARQ-Enrutador-File-Based-y-Layouts]]** — Enrutador automático basado en archivos (`resources/js/pages`), grupos de middlewares `(auth)` / `(guest)`, rutas dinámicas `[param]` y resolución jerárquica de layouts (`_layout.tsx`).
+
+---
+
+### 3. Próximas Secciones del Proyecto *(En construcción)*
 A medida que crezca la documentación, se irán incorporando nuevas páginas siguiendo prefijos por área:
 * **Arquitectura y Backend (`ARQ-*`):** Estructura de módulos, políticas de autorización, flujos de moderación y servicios.
 * **Guía de Desarrollo (`DEV-*`):** Configuración del entorno local, estándares de código, ejecución de migraciones y pruebas automatizadas.
