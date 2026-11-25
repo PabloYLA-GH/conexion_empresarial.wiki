@@ -1,183 +1,140 @@
-# Enrutador File-Based y Sistema de Layouts (Inertia + React)
+# Enrutador File-Based y Sistema de Layouts
 
-Esta página documenta la arquitectura de **File-Based Routing** y **Resolución Jerárquica de Layouts** implementada en **Conexión Empresarial**. Su objetivo es eliminar el registro manual de páginas tanto en Laravel (`routes/web.php`) como en React (`resources/js/app.tsx`), ofreciendo una experiencia de desarrollo estilo **Next.js App Router** sin paquetes ni dependencias externas adicionales.
+Este documento especifica el diseño y las reglas del mecanismo de **File-Based Routing** y **Resolución Jerárquica de Layouts** sobre **Laravel**, **Inertia.js** y **React**. El sistema elimina la declaración imperativa de rutas de vistas en el backend y el mapeo manual de contenedores visuales en el frontend, derivando ambos directamente de la topología del sistema de archivos.
 
 ---
 
-## 1. Visión General del Flujo
+## 1. Arquitectura del Flujo
 
-El sistema conecta automáticamente los archivos `.tsx` creados dentro de `resources/js/pages/` con el enrutador de **Laravel**, **Laravel Wayfinder** (generación de rutas tipadas en TypeScript) e **Inertia.js v3**:
+El sistema opera en dos fases complementarias a partir del árbol de directorios de páginas (`resources/js/pages/`):
 
 ```mermaid
 flowchart LR
-    A["resources/js/pages/**/*.tsx"] --> B["routes/web.php (Auto-Discovery)"]
-    A --> C["resources/js/app.tsx (_layout.tsx Resolver)"]
-    B --> D["Rutas GET + Middlewares en Laravel"]
-    D --> E["Laravel Wayfinder (@/routes)"]
-    C --> F["Árbol de Layouts en React"]
+    A["Árbol de Archivos (.tsx)"] --> B["Descubrimiento de Rutas (Backend)"]
+    A --> C["Resolución de Layouts (Frontend)"]
+    B --> D["Registro de Rutas HTTP GET + Middlewares"]
+    D --> E["Generación de Contratos de Rutas Tipadas"]
+    C --> F["Composición Jerárquica de Layouts"]
 ```
 
-Al crear un archivo en `resources/js/pages/`:
-1. **Laravel (`routes/web.php`)** lo descubre automáticamente, deduce su URI, sus parámetros dinámicos, su nombre de ruta y sus middlewares según la carpeta donde se encuentre.
-2. **Inertia + Vite (`resources/js/app.tsx`)** resuelve el componente y lo envuelve automáticamente con el `_layout.tsx` más cercano en su jerarquía de carpetas.
-3. **Laravel Wayfinder** genera el helper tipado en `resources/js/routes/` para poder enlazar a la página desde React con autocompletado.
+1. **Fase de Descubrimiento (Servidor):** El enrutador escanea recursivamente el directorio de páginas, transforma la ruta relativa de cada archivo en una URI HTTP `GET`, extrae los middlewares declarados en los segmentos de agrupación y asigna un identificador de ruta canónico.
+2. **Fase de Envoltorio Visual (Cliente / SSR):** El cliente de Inertia intercepta el identificador del componente resuelto y recorre sus segmentos hacia arriba buscando definiciones `_layout.tsx` para envolver la vista.
 
 ---
 
-## 2. Convenciones de Archivos y Carpetas (`resources/js/pages/`)
+## 2. Reglas de Transformación de Rutas
 
-Todas las páginas viven dentro de `resources/js/pages/` y siguen convenciones en **inglés**:
+Cada archivo con extensión `.tsx` ubicado dentro del directorio base de páginas se evalúa bajo las siguientes reglas sintácticas:
 
-| Regla / Convención | Ejemplo de Archivo en `resources/js/pages/` | URI Generada en Laravel | Nombre de Ruta (`route()`) | Middleware Aplicado |
-| :--- | :--- | :--- | :--- | :--- |
-| **Índice raíz** (`index.tsx`) | `index.tsx` | `GET /` | `index` | `web` |
-| **Página estática** | `directory.tsx` | `GET /directory` | `directory` | `web` |
-| **Índice de subcarpeta** | `companies/index.tsx` | `GET /companies` | `companies.index` | `web` |
-| **Parámetro dinámico** (`[param]`) | `companies/[slug].tsx` | `GET /companies/{slug}` | `companies.slug` | `web` |
-| **Grupo de middleware** (`(mw)`) | `(auth)/dashboard.tsx` | `GET /dashboard` | `dashboard` | `web`, `auth` |
-| **Grupo con múltiples middlewares** | `(auth,verified)/billing.tsx` | `GET /billing` | `billing` | `web`, `auth`, `verified` |
-| **Grupo guest anidado** | `(guest)/registration/pending.tsx` | `GET /registration/pending` | `registration.pending` | `web`, `guest` |
-| **Archivos privados / Layouts** (`_*`) | `_layout.tsx` / `_components/card.tsx` | *(Ignorado por el router)* | — | — |
-
----
-
-## 3. Grupos de Rutas y Middlewares `(middleware)`
-
-Inspirado en los *Route Groups* de Next.js, cualquier carpeta cuyo nombre esté entre paréntesis —por ejemplo `(auth)` o `(guest)`— cumple tres funciones simultáneas:
-
-1. **No altera la URL pública:** El segmento `(auth)` o `(guest)` se omite al construir la URI y el nombre de la ruta.
-   * Ejemplo: `resources/js/pages/(auth)/dashboard.tsx` genera la ruta `GET /dashboard` con nombre `dashboard`.
-2. **Inyecta Middlewares de Laravel automáticamente:** El contenido entre paréntesis se asigna como middleware de la ruta en Laravel.
-   * `(auth)` aplica `->middleware(['auth'])`.
-   * `(guest)` aplica `->middleware(['guest'])`.
-   * Si se requieren varios middlewares, se separan por coma: `(auth,verified)` aplica `->middleware(['auth', 'verified'])`.
-3. **Agrupa un Layout compartido (`_layout.tsx`):** Permite que todas las pantallas dentro de `(auth)/` compartan el layout del panel privado (`AppLayout`), mientras que las de `(guest)/` o la raíz comparten sus propios layouts.
+| Token / Patrón en Ruta de Archivo | Transformación de URI | Transformación de Nombre de Ruta | Efecto en Middlewares |
+| :--- | :--- | :--- | :--- |
+| `index.tsx` (en raíz) | `/` | `index` | Ninguno adicional |
+| `<segment>/<page>.tsx` | `/<segment>/<page>` | `<segment>.<page>` | Ninguno adicional |
+| `<segment>/index.tsx` | `/<segment>` | `<segment>.index` | Ninguno adicional |
+| `[<param>].tsx` | `{<param>}` | `<param>` | Ninguno adicional |
+| `(<middleware>)/` | *(Omitido de la URI)* | *(Omitido del nombre)* | Agrega `<middleware>` |
+| `(<mw-a>,<mw-b>)/` | *(Omitido de la URI)* | *(Omitido del nombre)* | Agrega `<mw.a>` y `<mw.b>` |
+| `_<name>.tsx` o `_<folder>/*` | *(Excluido del registro)* | *(Excluido del registro)* | — |
 
 ---
 
-## 4. Parámetros Dinámicos `[param]`
+## 3. Especificación de Patrones del Sistema de Archivos
 
-Para crear rutas con parámetros en la URL, nombra el archivo o carpeta usando corchetes `[nombre]`:
+### 3.1. Archivos Índice (`index.tsx`)
+Un archivo llamado `index.tsx` representa la raíz del directorio que lo contiene. Al construir la URI, el sufijo `/index` (o `index` si se encuentra en el nivel superior) se elimina, exponiendo la ruta limpia del directorio padre.
 
-* **Archivo:** `resources/js/pages/directory/[slug].tsx`
-* **Ruta registrada:** `GET /directory/{slug}` (nombre: `directory.slug`)
-* **Orden de prioridad:** El escáner en `routes/web.php` ordena y registra primero todas las rutas estáticas antes que las rutas dinámicas (`[param]`), evitando que `/directory/{slug}` intercepte rutas estáticas como `/directory/featured`.
-* **Inyección automática de Props:** El auto-router pasa automáticamente `$request->route()->parameters()` a `inertia()`, por lo que tu componente de React recibe el parámetro directamente en sus props:
+### 3.2. Segmentos Dinámicos (`[<param>]`)
+Cualquier nombre de archivo o carpeta delimitado por corchetes `[` y `]` se traduce en un parámetro de ruta obligatorio de Laravel `{<param>}`:
+
+* **Prioridad de evaluación:** El motor de descubrimiento clasifica todos los archivos detectados antes de registrarlos, garantizando que las rutas estáticas se evalúen siempre antes que las rutas parametrizadas en el mismo nivel jerárquico.
+* **Inyección de parámetros:** Todos los parámetros capturados en la URI por el enrutador HTTP se inyectan automáticamente como propiedades (*props*) de primer nivel en el componente renderizado.
 
 ```tsx
-// resources/js/pages/directory/[slug].tsx
-import { Head } from '@inertiajs/react';
-
-export default function ProfileDetail({ slug }: { slug: string }) {
-    return (
-        <>
-            <Head title={`Perfil ${slug}`} />
-            <div>Viendo el perfil: {slug}</div>
-        </>
-    );
+// Definición genérica de página con parámetro dinámico [<param>].tsx
+export default function DynamicPage({ param }: { param: string }) {
+    return <div>{param}</div>;
 }
 ```
 
+### 3.3. Grupos de Rutas y Middlewares (`(<middleware>)`)
+Cualquier directorio delimitado por paréntesis `(` y `)` actúa como un grupo lógico de enrutamiento:
+
+1. **Transparencia de URI y Nombre:** El segmento entre paréntesis se descarta por completo al calcular tanto la URI pública como el nombre canónico de la ruta.
+2. **Asignación de Middlewares:** El identificador dentro de los paréntesis se registra como middleware de la ruta resultante.
+   * **Múltiples middlewares:** Se expresan separados por comas dentro del mismo paréntesis: `(<mw1>,<mw2>)`.
+   * **Notación con puntos:** Dado que el buscador de vistas convierte puntos (`.`) en separadores de directorio (`/`), los nombres de middleware que contienen puntos se escriben utilizando guiones medios (`-`) en el nombre de la carpeta; el motor los normaliza automáticamente a puntos al registrar el middleware (`<namespace>-<action>` → `<namespace>.<action>`).
+3. **Anidamiento:** Si una página se encuentra dentro de múltiples carpetas con paréntesis en distintos niveles, la ruta hereda la unión de todos los middlewares declarados en su rama.
+
+### 3.4. Archivos Privados y de Sistema (`_*`)
+Todo archivo o directorio cuyo nombre comience con un guion bajo (`_`) es ignorado por el escáner de rutas HTTP. Este prefijo se reserva para archivos de configuración visual (`_layout.tsx`) o módulos internos colocados junto a las páginas.
+
 ---
 
-## 5. Convivencia con Rutas Explícitas y Laravel Fortify
+## 4. Precedencia y Coexistencia con Rutas Explícitas
 
-El auto-router en `routes/web.php` se ejecuta **después** de que Laravel Fortify y `routes/settings.php` hayan registrado sus rutas:
+El motor de auto-descubrimiento opera bajo un principio de **no colisión**:
 
-1. Antes de escanear `resources/js/pages/`, el router toma una instantánea (`$registeredUris`) de todas las rutas `GET` que ya fueron declaradas explícitamente.
-2. Si un archivo en `resources/js/pages/` coincide con una URI que ya existe (por ejemplo, `pages/(guest)/login.tsx` cuya URI `/login` ya fue registrada por **Laravel Fortify** con sus propios datos e inyección de catálogos), **el auto-router respeta la ruta existente y no la sobrescribe**.
-3. De esta manera:
-   * Los archivos en `resources/js/pages/(guest)/` (`login.tsx`, `register.tsx`, `forgot-password.tsx`, `reset-password/[token].tsx`) reflejan exactamente la URL real donde viven (`/login`, `/register`, `/forgot-password`, `/reset-password/{token}`).
-   * Si una pantalla necesita lógica de negocio compleja desde el backend antes de renderizar, puedes definir su ruta o controlador explícitamente antes del bloque de auto-descubrimiento (o consumir datos mediante endpoints bajo `/api/*`).
+1. Las rutas explícitas del servidor (controladores personalizados, paquetes de autenticación, redirecciones o endpoints de API) se cargan **antes** de ejecutar el escáner de archivos.
+2. El escáner indexa todas las URIs `GET` previamente registradas.
+3. Si un archivo del árbol de páginas produce una URI que ya existe en la tabla de rutas, el escáner omite su registro y preserva intacta la definición explícita.
+
+Esto permite mantener los archivos de vista organizados en la ruta exacta que representa su URL final (incluyendo su carpeta de grupo y su `_layout.tsx`), incluso cuando la respuesta HTTP es servida por un controlador externo o paquete de terceros.
 
 ---
 
-## 6. Sistema Jerárquico de Layouts (`_layout.tsx`)
+## 5. Resolución Jerárquica de Layouts (`_layout.tsx`)
 
-En `resources/js/app.tsx` no existe ningún `switch` con nombres de páginas. En su lugar, se utiliza `import.meta.glob('./pages/**/_layout.tsx')` para resolver el layout de forma jerárquica desde la carpeta más específica hacia la raíz `resources/js/pages/_layout.tsx`.
+El sistema de vistas desacopla la asignación de layouts del punto de entrada de la aplicación mediante resolución ascendente por directorio.
 
-### Estructura actual de `_layout.tsx`
+### 5.1. Algoritmo de Resolución
+Cuando se renderiza una página cuyo identificador relativo es `segment_1/segment_2/.../page`:
 
-```text
-resources/js/pages/
-├── _layout.tsx                      # Exporta PublicLayout (Layout por defecto para páginas públicas)
-├── index.tsx                        # Usa PublicLayout (heredado de pages/_layout.tsx)
-├── directory.tsx                    # Usa PublicLayout
-├── connections.tsx                  # Usa PublicLayout
-├── coming-soon.tsx                  # Usa PublicLayout
-├── welcome.tsx                      # Define Welcome.layout = null (sin layout)
-├── (guest)/
-│   ├── _layout.tsx                  # Exporta AuthLayout
-│   ├── login.tsx                    # Sobrescribe con Login.layout = PublicLayout
-│   ├── register.tsx                 # Sobrescribe con Register.layout = PublicLayout
-│   ├── forgot-password.tsx          # Sobrescribe con ForgotPassword.layout = PublicLayout
-│   ├── two-factor-challenge.tsx     # Usa AuthLayout (heredado de (guest)/_layout.tsx)
-│   ├── reset-password/
-│   │   └── [token].tsx              # Usa AuthLayout + props de título/descripción
-│   └── registration/
-│       └── pending.tsx              # Sobrescribe con RegistrationPending.layout = PublicLayout
-└── (auth)/
-    ├── _layout.tsx                  # Exporta AppLayout
-    ├── dashboard.tsx                # Usa AppLayout (heredado) + breadcrumbs
-    └── settings/
-        ├── _layout.tsx              # Exporta [AppLayout, SettingsLayout] (Layouts anidados)
-        ├── profile.tsx              # Usa [AppLayout, SettingsLayout] + breadcrumbs
-        ├── security.tsx             # Usa [AppLayout, SettingsLayout] + breadcrumbs
-        └── appearance.tsx           # Usa [AppLayout, SettingsLayout] + breadcrumbs
+```mermaid
+flowchart TD
+    A["Solicitud de renderizado: a/b/page"] --> B{"¿El componente define Page.layout?"}
+    B -- "Sí (Componente o null)" --> C["Usa el layout explícito del componente"]
+    B -- "No (o define solo objeto de props)" --> D{"¿Existe ./pages/a/b/_layout.tsx?"}
+    D -- "Sí" --> E["Aplica ./pages/a/b/_layout.tsx"]
+    D -- "No" --> F{"¿Existe ./pages/a/_layout.tsx?"}
+    F -- "Sí" --> G["Aplica ./pages/a/_layout.tsx"]
+    F -- "No" --> H["Aplica ./pages/_layout.tsx (Raíz)"]
 ```
 
-### Cómo funciona la resolución de Layouts
+1. El cliente divide la ruta interna del componente en segmentos de directorio.
+2. Busca un archivo `_layout.tsx` comenzando por el directorio inmediato del componente y ascendiendo nivel por nivel hasta llegar a `./pages/_layout.tsx`.
+3. El primer `_layout.tsx` encontrado en ese recorrido ascendente se aplica como contenedor visual de la página.
 
-1. **Herencia por carpeta (`_layout.tsx`):**
-   Cualquier carpeta puede tener un archivo `_layout.tsx` que exporte por defecto un componente de layout (ej. `export default AppLayout;`) o un arreglo de layouts anidados (ej. `export default [AppLayout, SettingsLayout];`). Todas las páginas dentro de esa carpeta y sus subcarpetas lo heredarán automáticamente.
-2. **Paso de props al layout desde la página (`Component.layout = { ... }`):**
-   En Inertia v3, si una página define un objeto plano en `.layout` (como `breadcrumbs`), Inertia conserva el `_layout.tsx` resuelto por su carpeta y le inyecta esas props:
+### 5.2. Contratos de Exportación en `_layout.tsx`
+
+Un archivo `_layout.tsx` puede exportar por defecto:
+
+* **Un único componente de Layout:**
+  ```tsx
+  export default PrimaryLayout;
+  ```
+* **Una tupla o lista de Layouts anidados** (se componen de afuera hacia adentro):
+  ```tsx
+  export default [OuterLayout, InnerLayout];
+  ```
+
+### 5.3. Interacción entre la Página y el Layout
+
+Cada componente de página puede interactuar con el sistema de layouts mediante su propiedad estática `.layout`:
+
+1. **Inyección de propiedades al layout heredado:**
+   Si `.layout` es un objeto plano de propiedades (sin componente), el sistema mantiene el `_layout.tsx` resuelto por su carpeta y le inyecta dichas propiedades:
    ```tsx
-   // resources/js/pages/(auth)/dashboard.tsx
-   Dashboard.layout = {
-       breadcrumbs: [{ title: 'Dashboard', href: dashboard() }],
+   PageComponent.layout = {
+       title: 'Section Title',
    };
    ```
-3. **Sobrescritura de layout en una página específica (`Component.layout = OtroLayout`):**
-   Si una página individual dentro de una carpeta necesita un layout distinto al `_layout.tsx` de su carpeta (o ningún layout), puede asignarlo directamente en el componente:
+2. **Sustitución de layout a nivel de página:**
+   Si `.layout` es un componente (o un arreglo `[LayoutComponent, { ...props }]`), sustituye al `_layout.tsx` de la carpeta únicamente para esa página:
    ```tsx
-   // Usar otro layout específico
-   Login.layout = PublicLayout;
-
-   // O desactivar el layout por completo
-   Welcome.layout = null;
+   PageComponent.layout = AlternativeLayout;
    ```
-
----
-
-## 7. Guía Rápida: ¿Cómo crear una nueva pantalla?
-
-### Caso A: Nueva página pública (con `PublicLayout`)
-1. Crea el archivo `resources/js/pages/contact.tsx`:
+3. **Desactivación de layout:**
+   Asignar `null` renderiza la página sin ningún contenedor superior:
    ```tsx
-   import { Head } from '@inertiajs/react';
-
-   export default function Contact() {
-       return (
-           <>
-               <Head title="Contacto" />
-               <main>Contenido de contacto</main>
-           </>
-       );
-   }
+   PageComponent.layout = null;
    ```
-2. ¡Eso es todo! Ya está disponible en `GET /contact` con `PublicLayout` y nombre de ruta `contact`.
-
-### Caso B: Nueva página privada del panel (con middleware `auth` y `AppLayout`)
-1. Crea el archivo dentro de `resources/js/pages/(auth)/`, por ejemplo `resources/js/pages/(auth)/reports/index.tsx`.
-2. Automáticamente:
-   * **URL:** `GET /reports`
-   * **Nombre de ruta:** `reports.index`
-   * **Middleware:** `auth`
-   * **Layout:** `AppLayout`
-
-### Caso C: Regenerar helpers tipados de Wayfinder
-Si tienes `npm run dev` (`vp dev`) corriendo, el plugin `@laravel/vite-plugin-wayfinder` regenerará las rutas en TypeScript automáticamente. Si necesitas regenerarlas manualmente por consola:
-```bash
-php artisan wayfinder:generate --with-form
-```
